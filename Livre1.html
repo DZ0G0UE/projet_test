@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bon de Commande - LIBRAIRIE PRO</title>
+<style>
+    :root { --bleu: #2563eb; --vert: #16a34a; --rouge: #dc2626; --gris: #f1f5f9; }
+    body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--gris); }
+    header { background: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 10; }
+    header h1 { margin: 0; color: var(--bleu); font-size: 22px; }
+    #btn-panier { background: var(--bleu); color: white; border: none; padding: 10px 20px; border-radius: 50px; font-weight: bold; cursor: pointer; position: relative; }
+    #compteur { background: red; color: white; border-radius: 50%; padding: 2px 7px; font-size: 12px; position: absolute; top: -5px; right: -5px; }
+    .container { padding: 20px; max-width: 1200px; margin: auto; }
+    #search { width: 100%; padding: 14px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 16px; margin-bottom: 20px; box-sizing: border-box; }
+
+    /* ARTICLE LIBRE / TEMPORAIRE */
+    #article-libre { background: white; border: 2px dashed #cbd5e1; border-radius: 10px; padding: 15px; margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    #article-libre input { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    #libre-nom { flex: 2; min-width: 150px; }
+    #libre-prix, #libre-qte { flex: 1; min-width: 80px; }
+    #article-libre button { background: var(--vert); color: white; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+
+    #liste-produits { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; }
+    .produit { background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+    .produit-nom { font-weight: 600; margin-bottom: 8px; }
+    .produit-prix { color: var(--vert); font-weight: bold; font-size: 18px; }
+    .produit-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    .produit-actions input { width: 60px; padding: 5px; }
+    .btn-ajout { background: var(--bleu); color: white; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; }
+    #aucun-resultat { color: #64748b; padding: 20px; text-align: center; grid-column: 1/-1; }
+
+    /* POPUP PANIER */
+    #popup-panier { display: none; position: fixed; top: 0; right: 0; width: 100%; max-width: 400px; height: 100%; background: white; box-shadow: -4px 0 15px rgba(0,0,0,0.2); z-index: 20; flex-direction: column; }
+    #popup-header { padding: 20px; background: var(--bleu); color: white; display: flex; justify-content: space-between; }
+    #popup-header button { background: none; border: none; color: white; font-size: 24px; cursor: pointer; }
+    #liste-panier { flex-grow: 1; overflow-y: auto; padding: 20px; }
+    #liste-panier p { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; gap: 8px; }
+    #liste-panier .item-nom { flex: 1; }
+    #liste-panier .item-suppr { background: none; border: none; color: var(--rouge); font-size: 18px; cursor: pointer; font-weight: bold; }
+    #popup-footer { padding: 20px; border-top: 1px solid #eee; }
+    #total { font-size: 26px; color: var(--vert); }
+    .btn { width: 100%; padding: 14px; background: var(--vert); color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    .btn-vider { background: var(--rouge); }
+    @media print { body * { visibility: hidden; } #popup-panier, #popup-panier * { visibility: visible; } #popup-panier { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; } .btn, .btn-vider, .item-suppr { display: none !important; } }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>LIBRAIRIE PRO</h1>
+    <button id="btn-panier" onclick="togglePanier()">🧾 Panier <span id="compteur">0</span></button>
+</header>
+
+<div class="container">
+    <p style="color: #64748b;">Bon du <span id="date"></span></p>
+    <input type="text" id="search" placeholder="🔍 Rechercher parmi les articles...">
+
+    <!-- Ajout d'un article libre / temporaire (non catalogué) -->
+    <div id="article-libre">
+        <input type="text" id="libre-nom" placeholder="Nom de l'article (hors catalogue)">
+        <input type="number" id="libre-prix" placeholder="Prix (FCFA)" min="0">
+        <input type="number" id="libre-qte" placeholder="Qté" min="1" value="1">
+        <button onclick="ajouterArticleLibre()">➕ Ajouter au panier</button>
+    </div>
+
+    <div id="liste-produits"></div>
+</div>
+
+<!-- POPUP PANIER -->
+<div id="popup-panier">
+    <div id="popup-header">
+        <h2>Récapitulatif</h2>
+        <button onclick="togglePanier()">×</button>
+    </div>
+    <div id="liste-panier"><p>Panier vide</p></div>
+    <div id="popup-footer">
+        <h3>Total : <span id="total">0</span> FCFA</h3>
+        <button class="btn" onclick="window.print()">🖨️ Imprimer le Bon</button>
+        <button class="btn btn-vider" onclick="viderPanier()">🗑️ Vider le panier</button>
+    </div>
+</div>
+
+<script>
+/* ===== Catalogue de base (articles connus/stockés) ===== */
+const produits = [
+    { nom: "Cahier 200 pages", prix: 800 }, { nom: "Cahier 100 pages", prix: 400 },
+    { nom: "Stylo Bic Bleu", prix: 200 }, { nom: "Ramette A4", prix: 2500 },
+    { nom: "Roman Africain", prix: 3000 }, { nom: "Gomme", prix: 100 },
+    // DUPLIQUE ICI POUR TESTER 200 ARTICLES
+];
+
+const CLE_STOCKAGE = 'librairiepro_panier';
+
+/* Panier tenu en mémoire ET synchronisé avec localStorage.
+   Chaque ligne du panier porte son propre nom/prix : ça permet d'ajouter
+   des articles "libres" (non présents dans le catalogue "produits") sans
+   avoir à tout stocker en dur dans le code. */
+let panier = chargerPanier();
+
+function chargerPanier() {
+    try {
+        const data = localStorage.getItem(CLE_STOCKAGE);
+        return data ? JSON.parse(data) : {};
+    } catch (e) {
+        console.warn('Panier local illisible, réinitialisation.', e);
+        return {};
+    }
+}
+
+function sauvegarderPanier() {
+    localStorage.setItem(CLE_STOCKAGE, JSON.stringify(panier));
+}
+
+document.getElementById('date').innerText = new Date().toLocaleDateString('fr-FR');
+
+function echapperHTML(texte) {
+    const div = document.createElement('div');
+    div.textContent = texte;
+    return div.innerHTML;
+}
+
+function afficherProduits(filtre = '') {
+    const conteneur = document.getElementById('liste-produits');
+    const f = filtre.trim().toLowerCase();
+    const resultats = produits.filter(p => p.nom.toLowerCase().includes(f));
+
+    if (resultats.length === 0) {
+        conteneur.innerHTML = `<p id="aucun-resultat">Aucun article trouvé dans le catalogue. Utilisez "Article libre" ci-dessus pour l'ajouter quand même.</p>`;
+        return;
+    }
+
+    conteneur.innerHTML = resultats.map(p => {
+        const indexReel = produits.indexOf(p);
+        return `
+        <div class="produit">
+            <div class="produit-nom">${echapperHTML(p.nom)}</div>
+            <div class="produit-prix">${p.prix.toLocaleString('fr-FR')} FCFA</div>
+            <div class="produit-actions">
+                <input type="number" data-index="${indexReel}" class="qte-input" value="1" min="1">
+                <button class="btn-ajout" data-index="${indexReel}">Ajouter</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+/* Délégation d'événements : un seul écouteur pour tous les boutons,
+   même après un ré-affichage complet de la liste (plus performant). */
+document.getElementById('liste-produits').addEventListener('click', (e) => {
+    if (!e.target.classList.contains('btn-ajout')) return;
+    const index = e.target.dataset.index;
+    const inputQte = document.querySelector(`.qte-input[data-index="${index}"]`);
+    const qte = Math.max(1, parseInt(inputQte.value) || 1);
+    ajouterAuPanier('p' + index, produits[index].nom, produits[index].prix, qte);
+});
+
+function ajouterArticleLibre() {
+    const nomInput = document.getElementById('libre-nom');
+    const prixInput = document.getElementById('libre-prix');
+    const qteInput = document.getElementById('libre-qte');
+
+    const nom = nomInput.value.trim();
+    const prix = parseFloat(prixInput.value);
+    const qte = Math.max(1, parseInt(qteInput.value) || 1);
+
+    if (!nom) { alert("Merci d'indiquer le nom de l'article."); nomInput.focus(); return; }
+    if (isNaN(prix) || prix < 0) { alert("Merci d'indiquer un prix valide."); prixInput.focus(); return; }
+
+    // Clé unique par nom d'article libre pour pouvoir cumuler les quantités
+    // si le même article libre est ajouté plusieurs fois.
+    const cle = 'libre_' + nom.toLowerCase().replace(/\s+/g, '_');
+    ajouterAuPanier(cle, nom, prix, qte);
+
+    nomInput.value = '';
+    prixInput.value = '';
+    qteInput.value = '1';
+    nomInput.focus();
+}
+
+function ajouterAuPanier(cle, nom, prix, qte) {
+    if (panier[cle]) {
+        panier[cle].qte += qte;
+    } else {
+        panier[cle] = { nom, prix, qte };
+    }
+    sauvegarderPanier();
+    calculer();
+}
+
+function retirerDuPanier(cle) {
+    delete panier[cle];
+    sauvegarderPanier();
+    calculer();
+}
+
+function viderPanier() {
+    if (Object.keys(panier).length === 0) return;
+    if (!confirm('Vider tout le panier ?')) return;
+    panier = {};
+    sauvegarderPanier();
+    calculer();
+}
+
+function calculer() {
+    let total = 0;
+    let compteur = 0;
+
+    const lignes = Object.entries(panier).map(([cle, item]) => {
+        const sousTotal = item.prix * item.qte;
+        total += sousTotal;
+        compteur += item.qte;
+        return `<p>
+            <span class="item-nom">${echapperHTML(item.nom)} x ${item.qte}</span>
+            <span>${sousTotal.toLocaleString('fr-FR')} F</span>
+            <button class="item-suppr" onclick="retirerDuPanier('${cle}')" title="Retirer">×</button>
+        </p>`;
+    });
+
+    document.getElementById('liste-panier').innerHTML = lignes.join('') || "<p>Panier vide</p>";
+    document.getElementById('total').innerText = total.toLocaleString('fr-FR');
+    document.getElementById('compteur').innerText = compteur;
+}
+
+function togglePanier() {
+    const popup = document.getElementById('popup-panier');
+    popup.style.display = popup.style.display === 'flex' ? 'none' : 'flex';
+}
+
+// Recherche avec léger différé pour éviter de recalculer à chaque frappe
+let delaiRecherche;
+document.getElementById('search').addEventListener('keyup', (e) => {
+    clearTimeout(delaiRecherche);
+    delaiRecherche = setTimeout(() => afficherProduits(e.target.value), 150);
+});
+
+afficherProduits();
+calculer(); // affiche le panier restauré depuis localStorage au chargement
+</script>
+
+</body>
+</html>
